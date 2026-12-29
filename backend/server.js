@@ -17,8 +17,37 @@ const GEMINI_API_KEY = (process.env.GEMINI_API_KEY || '').trim();
 const GEMINI_MODEL = (process.env.GEMINI_MODEL || 'gemini-2.0-flash').trim();
 const MAX_DOCUMENT_LENGTH = 14000;
 
+// =====================================================
+// CONFIGURATION CORS
+// =====================================================
+const corsOptions = {
+  origin: function (origin, callback) {
+    const allowedOrigins = [
+      'https://m1projetia.netlify.app',
+      'https://www.m1projetia.netlify.app',
+      'https://mobile.dskptamatave.com',
+      'https://www.mobile.dskptamatave.com',
+      'http://localhost:5173',
+      'http://localhost:3000',
+      'http://localhost:3001',
+      undefined, // Postman, curl, tests serveur
+    ];
+
+    if (!origin || allowedOrigins.includes(origin)) {
+      callback(null, true);
+    } else {
+      console.log(`CORS bloqué pour: ${origin}`);
+      callback(new Error('Not allowed by CORS'));
+    }
+  },
+  credentials: true,
+  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization'],
+};
+
 const app = express();
-app.use(cors());
+app.use(cors(corsOptions));
+app.options('*', cors(corsOptions));
 app.use(express.json({ limit: '2mb' }));
 
 const upload = multer({
@@ -26,6 +55,9 @@ const upload = multer({
   limits: { fileSize: 20 * 1024 * 1024 },
 });
 
+// =====================================================
+// PROMPT SYSTÈME
+// =====================================================
 const SYSTEM_PROMPT = `
 Tu es EduSmart AI, un assistant pédagogique intelligent.
 
@@ -44,6 +76,9 @@ Règles :
 10. Encourage la compréhension plutôt que la mémorisation.
 `;
 
+// =====================================================
+// GÉNÉRATION DE RÉPONSE (avec historique multi-tours)
+// =====================================================
 async function generateAnswer(question, documentText = '', history = []) {
   const q = (question || '').trim();
   if (!q) return 'Veuillez saisir une question.';
@@ -56,10 +91,9 @@ async function generateAnswer(question, documentText = '', history = []) {
       '\n\n[Document tronqué pour respecter la limite de contexte.]';
   }
 
-  // Construction de la conversation multi-tours
   const contents = [];
 
-  // 1. Contexte documentaire (si PDF fourni)
+  // 1. Contexte documentaire
   if (context) {
     contents.push({
       role: 'user',
@@ -121,6 +155,10 @@ async function generateAnswer(question, documentText = '', history = []) {
   }
 }
 
+// =====================================================
+// ROUTES API
+// =====================================================
+
 app.get('/api/health', (req, res) => {
   res.json({
     status: 'ok',
@@ -178,13 +216,18 @@ app.post('/api/upload', upload.single('file'), async (req, res) => {
   }
 });
 
-// Sert le build React
+// =====================================================
+// SERVICE DU BUILD REACT
+// =====================================================
 app.use(express.static(path.join(__dirname, 'public')));
 
 app.get('*', (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'index.html'));
 });
 
+// =====================================================
+// LANCEMENT
+// =====================================================
 app.listen(PORT, '0.0.0.0', () => {
   console.log(`EduSmart AI backend démarré sur http://0.0.0.0:${PORT}`);
 });
